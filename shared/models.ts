@@ -13,6 +13,8 @@ export interface ModelConfig {
   usdPerMTokOut: number | null;
   /** false for models that reject a temperature param. */
   supportsTemperature?: boolean;
+  /** Reasoning effort (Claude). Lower = faster/cheaper; thinking can't be turned off on 5.5 models. */
+  effort?: "low" | "medium" | "high";
   extra?: Record<string, unknown>;
 }
 
@@ -24,9 +26,9 @@ export interface ModelConfig {
 export const MODELS: ModelConfig[] = [
   { id: "gemini-flash-lite", label: "Gemini Flash-Lite", provider: "gemini", model: "gemini-flash-lite-latest", tier: "small", usdPerMTokIn: null, usdPerMTokOut: null },
   { id: "gemini-flash", label: "Gemini Flash", provider: "gemini", model: "gemini-flash-latest", tier: "small", usdPerMTokIn: null, usdPerMTokOut: null },
-  { id: "claude-haiku-5.5", label: "Claude Haiku 5.5", provider: "anthropic", model: "claude-haiku-5-5", tier: "small", usdPerMTokIn: null, usdPerMTokOut: null },
+  { id: "claude-haiku-5.5", label: "Claude Haiku 5.5", provider: "anthropic", model: "claude-haiku-5-5", tier: "small", usdPerMTokIn: 0.1, usdPerMTokOut: 0.5, supportsTemperature: false, effort: "low" },
   { id: "gpt-mini", label: "GPT mini", provider: "openai", model: "gpt-5-mini", tier: "small", usdPerMTokIn: null, usdPerMTokOut: null, supportsTemperature: false, extra: { reasoning_effort: "low" } },
-  { id: "claude-sonnet-5.5", label: "Claude Sonnet 5.5", provider: "anthropic", model: "claude-sonnet-5-5", tier: "large", usdPerMTokIn: null, usdPerMTokOut: null },
+  { id: "claude-sonnet-5.5", label: "Claude Sonnet 5.5", provider: "anthropic", model: "claude-sonnet-5-5", tier: "large", usdPerMTokIn: 2, usdPerMTokOut: 10, supportsTemperature: false, effort: "low" },
   { id: "gemini-pro", label: "Gemini Pro", provider: "gemini", model: "gemini-pro-latest", tier: "large", usdPerMTokIn: null, usdPerMTokOut: null },
   // Offline pipeline check: perturbs the truth, no API call. Never included unless asked for.
   { id: "mock", label: "Mock (bez API)", provider: "mock", model: "mock", tier: "small", usdPerMTokIn: 0, usdPerMTokOut: 0 },

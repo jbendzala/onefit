@@ -68,7 +68,8 @@ export async function analyzeMeal(input: AnalyzeMealInput, call = PROVIDERS[inpu
         images: [input.image],
         jsonSchema: MEAL_ANALYSIS_JSON_SCHEMA as unknown as Record<string, unknown>,
         temperature: model.supportsTemperature === false ? null : input.temperature ?? 0,
-        maxOutputTokens: 2000,
+        maxOutputTokens: 8000,
+        ...(model.effort ? { effort: model.effort } : {}),
         timeoutMs: input.timeoutMs ?? 90_000,
         ...(model.extra ? { extra: model.extra } : {}),
       }, input.apiKey);

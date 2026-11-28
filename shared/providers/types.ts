@@ -11,7 +11,10 @@ export interface AnalyzeRequest {
   jsonSchema: Record<string, unknown>;
   /** null = don't send (some reasoning models reject temperature). */
   temperature: number | null;
+  /** Includes thinking tokens on models that think, so keep generous. */
   maxOutputTokens: number;
+  /** Reasoning depth where supported (Claude: low|medium|high|xhigh|max). */
+  effort?: string;
   timeoutMs: number;
   /** Provider-specific body fields merged last (e.g. thinking/reasoning config). */
   extra?: Record<string, unknown>;

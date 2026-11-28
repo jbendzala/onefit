@@ -35,7 +35,7 @@ const { values: args } = parseArgs({
     concurrency: { type: "string", default: "4" },
     temperature: { type: "string", default: "0" },
     "timeout-ms": { type: "string", default: "90000" },
-    "max-tokens": { type: "string", default: "2000" },
+    "max-tokens": { type: "string", default: "8000" },
     fresh: { type: "boolean", default: false },
   },
 });
@@ -195,6 +195,7 @@ async function callModel(model: ModelConfig, mode: CallMode, meal: Meal, view: s
     temperature: model.supportsTemperature === false ? null : temperature,
     maxOutputTokens: Number(args["max-tokens"]), timeoutMs: Number(args["timeout-ms"]),
     ...(model.extra ? { extra: model.extra } : {}),
+    ...(model.effort ? { effort: model.effort } : {}),
   };
   const apiKey = process.env[API_KEY_ENV[model.provider]]!;
   let lastErr = "";

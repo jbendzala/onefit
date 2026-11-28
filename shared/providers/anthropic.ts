@@ -1,16 +1,19 @@
 import { postJson, ProviderError, type Provider } from "./types.ts";
 
-const TOOL = "record_meal";
-
-/** Forced tool use = schema-shaped output on every Claude model. */
+/**
+ * Structured outputs (output_config.format) constrain the reply to our JSON schema.
+ * Current Claude models (Haiku/Sonnet 5.5) reject forced tool_choice and sampling params,
+ * so temperature is never sent here; depth is controlled with `effort` instead.
+ */
 export const anthropic: Provider = async (req, apiKey) => {
   const body = {
     model: req.model,
     max_tokens: req.maxOutputTokens,
-    ...(req.temperature !== null ? { temperature: req.temperature } : {}),
     system: req.system,
-    tools: [{ name: TOOL, description: "Record the meal's ingredients and estimated grams.", input_schema: req.jsonSchema }],
-    tool_choice: { type: "tool", name: TOOL },
+    output_config: {
+      format: { type: "json_schema", schema: req.jsonSchema },
+      ...(req.effort ? { effort: req.effort } : {}),
+    },
     messages: [{
       role: "user",
       content: [
@@ -26,12 +29,16 @@ export const anthropic: Provider = async (req, apiKey) => {
     body,
     req.timeoutMs,
   );
-  const block = (json.content ?? []).find((b: any) => b.type === "tool_use");
+  if (json.stop_reason === "refusal") {
+    throw new ProviderError(`refusal (${json.stop_details?.category ?? "unknown"})`);
+  }
+  if (json.stop_reason === "max_tokens") throw new ProviderError("output cut off at max_tokens");
+  // Thinking blocks come first (empty text by default); the JSON is in the text block(s).
   const text = (json.content ?? []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("");
-  if (!block && !text) throw new ProviderError(`empty response (stop_reason=${json.stop_reason})`);
+  if (!text) throw new ProviderError(`empty response (stop_reason=${json.stop_reason})`);
   return {
-    output: block ? block.input : text,
-    rawText: block ? JSON.stringify(block.input) : text,
+    output: text,
+    rawText: text,
     usage: { inputTokens: json.usage?.input_tokens ?? 0, outputTokens: json.usage?.output_tokens ?? 0 },
     modelVersion: json.model,
   };
