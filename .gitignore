@@ -1,0 +1,12 @@
+node_modules/
+.env
+.env.*
+!.env.example
+.DS_Store
+# meal photos: keep out of git (use LFS or a shared drive)
+eval/dataset/**/*.jpg
+eval/dataset/**/*.jpeg
+eval/dataset/**/*.png
+eval/dataset/**/*.heic
+# raw model responses (re-creatable, can be large)
+eval/results/*/raw/

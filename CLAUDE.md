@@ -1,0 +1,217 @@
+# CLAUDE.md — Calorie / Nutrition App (working title)
+
+Context for Claude Code. Read this first in every session. Keep it up to date
+when a decision changes (edit the relevant section, don't append a log).
+
+## What we're building
+
+A mobile app for the Czech market (Jakub + friends). Core idea:
+
+1. **Snap a meal** → AI identifies ingredients and estimates grams per ingredient.
+2. **Correct fast** → photo on screen with one gram slider per ingredient; macros
+   and micronutrients recalculate live.
+3. Later: **AI coach chat**, **weekly meal plans**, and **Rohlík.cz cart building**
+   via Rohlík's official MCP server (user confirms + pays in Rohlík, we never order).
+
+Positioning (from market research, Nov 2026): win on trust. Free core, no ads,
+honest billing, AI that's easy to correct, real Czech food data. Charge for AI
+features, the coach, meal plans and Rohlík carts.
+
+## Current phase: proof of concept
+
+Goal: pick the best vision model for ingredient + portion recognition, and ship a
+PoC capture screen to Google Play internal testing and TestFlight.
+
+Out of scope for now: auth flows beyond basics, payments, Rohlík integration,
+chat coach, meal plans.
+
+**Status (2026-11-28):** Step 1 harness built and verified end to end with the mock
+model. Waiting on: dataset (weighed meals + photos), API keys in `.env`, verified
+model IDs + prices in `eval/models.ts`. Step 2 (app + `analyze-meal`) not started.
+
+## Commands
+
+```bash
+npm install
+npm run typecheck
+npm run eval:mock -- --dataset <dir>     # offline pipeline check
+npm run eval -- --limit 3 --models gemini-flash,claude-haiku-5.5
+npm run eval                             # full comparison; see eval/README.md
+```
+
+## Stack
+
+- **App:** React Native + Expo (TypeScript). Camera via `expo-camera` (or
+  `react-native-vision-camera` if we need more control). Builds via EAS
+  (`eas build`, `eas submit`) to Play internal testing + TestFlight.
+- **Backend:** Supabase — Auth, Postgres, Storage (private bucket for photos,
+  RLS on), Edge Functions (Deno/TS) for all model calls.
+- **Model calls only from Edge Functions.** API keys never ship in the app.
+- **Eval harness:** TypeScript on Node (tsx), so the same prompt + schema code
+  moves into the Edge Function unchanged.
+
+## Repo layout
+
+```
+/app                  Expo app (empty)
+/supabase/functions   Edge Functions (analyze-meal, ...) (empty)
+/supabase/migrations  SQL (empty)
+/shared               prompt, schema, parsing, matching, nutrient math, provider clients
+/eval                 model comparison harness (run.ts, score.ts, models.ts)
+/eval/dataset         <meal-id>/{top,angle}.jpg + truth.json (photos gitignored)
+/eval/results         <run-id>/summary.md, summary.csv, per-meal.csv, details.jsonl
+```
+
+`/shared` rules: runtime-neutral (Node + Deno). No Node APIs, `fetch` only, keys
+passed as arguments, imports use explicit `.ts` extensions, external deps limited
+to `zod`. The Edge Function needs a `deno.json` import map: `"zod": "npm:zod@3.25"`.
+
+Key files: `shared/schema.ts` (zod + JSON Schema for structured output),
+`shared/prompt.ts` (bump `PROMPT_VERSION` on change), `shared/parse.ts`
+(validate/repair), `shared/match.ts` (CZ/EN fuzzy matching + synonyms),
+`shared/nutrition.ts` + `shared/foods.seed.ts` (provisional per-100 g table),
+`shared/rescale.ts`, `shared/fat.ts`, `shared/providers/*` (Anthropic forced tool
+use, Gemini `responseJsonSchema`, OpenAI strict `json_schema`).
+
+## Key design decisions
+
+1. **The model never outputs nutrients.** It returns ingredients + grams only.
+   Nutrients are computed from a nutrition database × grams. Reasons: consistent
+   numbers, auditable, and sliders recalc instantly on device with no AI call.
+2. **Sliders are per ingredient in grams**, not per macro. Macros/micros derive
+   from grams. User can also add / remove / rename ingredients.
+3. **Identification and portion size are evaluated separately.** Models are good
+   at "what", bad at "how much".
+4. **AI is an estimate, never presented as exact.** Always a one-tap manual path.
+   If the analysis fails, keep the photo and let the user log manually.
+5. **Optional "plate weight" input:** if the user enters the total plate weight,
+   rescale the model's per-ingredient grams to that total (keep the model's split).
+   Reddit test: this cut error from ~29% to ~17%. Caveat: if the model misses a
+   component, rescaling inflates the others. The eval measures this (mode c).
+6. Hidden fat (oil, butter) is invisible in photos — ask for / suggest a cooking
+   fat line item when cooking_method implies it (fried, sautéed, roasted).
+   Model returns `added_fat_guess`; `shared/fat.ts` suggests one if it didn't.
+7. **Structured output on every provider**, then zod validation regardless.
+   Clean vs repaired vs failed outputs are counted separately in the eval.
+
+## Model output schema (lives in /shared/schema.ts)
+
+```json
+{
+  "items": [
+    {
+      "name": "boiled potatoes",
+      "name_cs": "vařené brambory",
+      "grams": 180,
+      "cooking_method": "boiled",
+      "confidence": 0.85
+    }
+  ],
+  "added_fat_guess": { "type": "butter", "grams": 5, "confidence": 0.4 },
+  "notes": null
+}
+```
+
+`cooking_method` is an enum: raw, boiled, steamed, simmered, stewed, braised,
+fried, deep_fried, sauteed, roasted, baked, grilled, mashed, unknown.
+`added_fat_guess` and `notes` are nullable.
+
+## Eval plan (Step 1)
+
+**Dataset:** 50–80 typical Czech meals, each ingredient weighed on a kitchen
+scale. Photos: top-down + ~45° angle. Capture protocol in `eval/README.md`.
+
+```
+eval/dataset/<meal-id>/top.jpg
+eval/dataset/<meal-id>/angle.jpg
+eval/dataset/<meal-id>/truth.json
+```
+
+`truth.json` (template: `eval/dataset/_example/`; `_`-prefixed folders are ignored):
+```json
+{
+  "meal": "svíčková s knedlíkem",
+  "description": "svíčková, 4 knedlíky, brusinky",
+  "plate_total_g": 520,
+  "items": [
+    { "name": "bread dumplings", "name_cs": "houskové knedlíky", "grams": 160, "cooking_method": "steamed" },
+    { "name": "beef sirloin", "name_cs": "hovězí svíčková", "grams": 110, "cooking_method": "braised" },
+    { "name": "cream sauce", "name_cs": "svíčková omáčka", "grams": 220, "cooking_method": "simmered" },
+    { "name": "cranberries", "name_cs": "brusinky", "grams": 30, "cooking_method": "raw" }
+  ]
+}
+```
+
+Optional larger benchmark: Nutrition5k (Google; dishes with per-ingredient weights).
+
+**Models to compare** (`eval/models.ts`; verify IDs + fill prices before a paid run):
+small/fast — Gemini Flash-Lite, Gemini Flash, Claude Haiku 5.5, a GPT mini model;
+larger — Claude Sonnet 5.5, Gemini Pro. Reddit data suggests bigger models are not
+better at portions, so don't assume.
+
+**Input modes:** (a) photo only, (b) photo + short text description,
+(c) mode-a output rescaled to plate total weight (decision 5; no extra call).
+
+**Metrics per model × mode:**
+- ingredient precision / recall (fuzzy match: synonyms + CZ/EN names, `shared/match.ts`;
+  no LLM judge yet: review `details.jsonl` and extend synonyms instead)
+- grams error per matched ingredient (MAPE + median) and total plate grams error + bias
+- total kcal error after mapping to the nutrition DB (provisional seed table for now)
+- latency p50/p95, cost per photo, failure + repair rate (invalid JSON, timeouts)
+
+**Output:** `eval/results/<run-id>/` with `summary.csv` + `summary.md`, one row per
+model × mode. Same prompt and temperature (0) for all models; models that reject
+temperature (GPT reasoning models) omit it. Images resized to 1024px long edge, JPEG q85.
+
+## PoC capture screen (Step 2)
+
+1. Camera → capture → resize/compress on device → upload to Supabase Storage.
+2. Call Edge Function `analyze-meal` (photo path, optional description, optional
+   plate weight) → returns schema above. Reuse `/shared` prompt, schema, parse,
+   rescale and the chosen provider client.
+3. Screen: photo at top; list of ingredients, each with name (editable),
+   gram slider + numeric input, delete; "add ingredient"; totals card
+   (kcal, protein, carbs, fat, fiber + key micros) recalculated live via
+   `shared/nutrition.ts`.
+4. Save meal → Postgres (`meals`, `meal_items`), store the original AI output and
+   the user's corrected grams separately (corrections are future training/eval data).
+
+## Nutrition data
+
+- Czech food composition database (NutriDatabáze, nutridatabaze.cz) — primary for
+  generic Czech foods. **Check license before shipping.**
+- Open Food Facts — packaged products / barcodes (ODbL).
+- USDA FoodData Central — fallback for generic foods.
+- Later: Rohlík product data for ordered products (exact values).
+- Map model ingredient names → DB entries via a lookup table + fuzzy search;
+  keep a curated table of common Czech dishes (svíčková, guláš, řízek,
+  tvarohový šáteček…) with per-100 g values.
+- **Now:** `shared/foods.seed.ts` is a provisional ~45-entry table of approximate
+  values (macros, fiber, sugar, salt; no micros). Eval-only. Never show it to users.
+
+## Conventions
+
+- TypeScript strict everywhere. zod for all external data.
+- Secrets in `.env` / Supabase secrets only. Never commit keys. `.env.example`
+  lists names only.
+- UI strings: Czech first, English second (i18n from day one).
+- Units: grams and kcal; show per-package values where we know package size.
+- Don't add ads, dark patterns, or long onboarding questionnaires — these were
+  top complaints about competitors.
+- Photos and meal logs are personal data (GDPR); diet data may count as health
+  data. Private storage, RLS, data export + delete from the start.
+
+## Open questions
+
+- Final app name.
+- Which nutrition DB licenses allow commercial use.
+- Rohlík: partnership / commercial use of their MCP server (email pending).
+- Pricing: free core; premium ~99–149 Kč/month and/or a lifetime option.
+
+## Background research (summary)
+
+- Store reviews (41k): price/paywall is the #1 complaint (27% of 1–2★), then bad
+  updates (15%), bugs (12%), ads (11%). Kalorické tabulky (CZ leader) ~2.7★.
+- Reddit: AI photo models identify food well but misjudge portions by ~20–50% and
+  overestimate; users accept AI as a co-pilot for eating out. Long-term trackers
+  rotate known meals — supports plan → order → one-tap log.

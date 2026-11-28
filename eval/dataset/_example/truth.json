@@ -1,0 +1,12 @@
+{
+  "meal": "svíčková s knedlíkem",
+  "description": "svíčková, 4 knedlíky, brusinky",
+  "plate_total_g": 520,
+  "items": [
+    { "name": "bread dumplings", "name_cs": "houskové knedlíky", "grams": 160, "cooking_method": "steamed" },
+    { "name": "beef sirloin", "name_cs": "hovězí svíčková", "grams": 110, "cooking_method": "braised" },
+    { "name": "cream sauce", "name_cs": "svíčková omáčka", "grams": 220, "cooking_method": "simmered" },
+    { "name": "cranberries", "name_cs": "brusinky", "grams": 30, "cooking_method": "raw" }
+  ],
+  "notes": "Folders starting with _ are ignored by the harness. Copy this one to start a meal."
+}

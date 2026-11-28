@@ -1,0 +1,22 @@
+{
+  "name": "onefit",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "eval": "tsx eval/run.ts",
+    "eval:mock": "tsx eval/run.ts --models mock --run-id mock"
+  },
+  "engines": {
+    "node": ">=20.12"
+  },
+  "dependencies": {
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "sharp": "^0.35.6",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}

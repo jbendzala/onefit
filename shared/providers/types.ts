@@ -1,0 +1,61 @@
+export interface ImageInput {
+  mediaType: "image/jpeg" | "image/png" | "image/webp";
+  base64: string;
+}
+
+export interface AnalyzeRequest {
+  model: string;
+  system: string;
+  userText: string;
+  images: ImageInput[];
+  jsonSchema: Record<string, unknown>;
+  /** null = don't send (some reasoning models reject temperature). */
+  temperature: number | null;
+  maxOutputTokens: number;
+  timeoutMs: number;
+  /** Provider-specific body fields merged last (e.g. thinking/reasoning config). */
+  extra?: Record<string, unknown>;
+}
+
+export interface AnalyzeResponse {
+  /** Parsed object if the provider returned structured output, else the raw text. */
+  output: unknown;
+  rawText: string;
+  usage: { inputTokens: number; outputTokens: number };
+  modelVersion?: string;
+}
+
+export type Provider = (req: AnalyzeRequest, apiKey: string) => Promise<AnalyzeResponse>;
+
+export class ProviderError extends Error {
+  constructor(message: string, readonly status?: number, readonly retryable = false, readonly body?: string) {
+    super(message);
+    this.name = "ProviderError";
+  }
+}
+
+export async function postJson(url: string, headers: Record<string, string>, body: unknown, timeoutMs: number): Promise<any> {
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...headers },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (e) {
+    const err = e as Error;
+    const timeout = err.name === "TimeoutError" || err.name === "AbortError";
+    throw new ProviderError(timeout ? `timeout after ${timeoutMs} ms` : `network: ${err.message}`, undefined, true);
+  }
+  const text = await res.text();
+  if (!res.ok) {
+    const retryable = res.status === 429 || res.status === 408 || res.status >= 500;
+    throw new ProviderError(`HTTP ${res.status}: ${text.slice(0, 300)}`, res.status, retryable, text);
+  }
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new ProviderError(`non-JSON response: ${text.slice(0, 200)}`, res.status, false, text);
+  }
+}
