@@ -53,8 +53,18 @@ export async function postJson(url: string, headers: Record<string, string>, bod
   }
   const text = await res.text();
   if (!res.ok) {
+    let detail = text.slice(0, 300);
+    try {
+      const j = JSON.parse(text);
+      detail = String(j?.error?.message ?? j?.message ?? detail).split("\n")[0]!.slice(0, 200);
+    } catch { /* not JSON */ }
+    // Out of credits / no paid quota: retrying can't help, tell the user what to do.
+    if (res.status === 429 && /quota|credit|billing/i.test(text)) {
+      throw new ProviderError(`Vyčerpaný kredit nebo kvóta u poskytovatele (HTTP 429). Zkontroluj billing. (${detail})`, 429, false, text);
+    }
     const retryable = res.status === 429 || res.status === 408 || res.status >= 500;
-    throw new ProviderError(`HTTP ${res.status}: ${text.slice(0, 300)}`, res.status, retryable, text);
+    const hint = res.status === 503 ? "Model je přetížený, zkus to za chvíli. " : res.status === 429 ? "Moc požadavků, zkus to za chvíli. " : "";
+    throw new ProviderError(`${hint}HTTP ${res.status}: ${detail}`, res.status, retryable, text);
   }
   try {
     return JSON.parse(text);
