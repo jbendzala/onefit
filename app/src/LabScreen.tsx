@@ -6,6 +6,7 @@ import { notify } from "./notify";
 
 interface Props {
   serverOk: boolean | null;
+  serverError: string;
   apiUrl: string;
   models: ModelInfo[];
   photo: Photo | null;
@@ -34,8 +35,8 @@ export function LabScreen(p: Props) {
       <Text style={s.title}>Model lab</Text>
       <Pressable onPress={p.onRefresh} style={s.status}>
         <View style={[s.dot, { backgroundColor: p.serverOk ? c.accent : p.serverOk === null ? c.muted : c.danger }]} />
-        <Text style={s.muted} numberOfLines={2}>
-          {p.serverOk === null ? "Připojuji…" : p.serverOk ? `Server ${p.apiUrl}` : `Server nedostupný (${p.apiUrl}). Spusť \`npm run server\`. Klepni pro obnovení.`}
+        <Text style={s.muted} numberOfLines={3}>
+          {p.serverOk === null ? "Připojuji…" : p.serverOk ? `Připojeno: ${p.apiUrl}` : `Nedostupné (${p.apiUrl}): ${p.serverError}. Klepni pro obnovení.`}
         </Text>
       </Pressable>
 

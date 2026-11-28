@@ -31,8 +31,11 @@ server (`/server`) that holds the keys, so we can compare models on real photos 
 hand. All 6 models work (billing on). Detail screen: per-ingredient editing (DB
 pick or manual per-100 g values), add ingredient, **save to Supabase** (project
 `exertujjxmbdqfhiungo`, EU/Ireland; migration applied: `meals`, `meal_items`,
-private bucket `meal-photos`). Saving goes through the local server with the
-secret key until the app has auth. Waiting on: dataset (weighed meals + photos),
+private bucket `meal-photos`). **Backend is the `api` Edge Function** (deployed;
+`npm run functions:deploy`), testers sign in anonymously (RLS per user). The local
+server stays for dev (`EXPO_PUBLIC_API_URL=auto` in `app/.env.local`). iOS: EAS
+project `@bendzalaj/onefit`, bundle id `com.jbendzala.onefit`, TestFlight via
+`eas build -p ios --profile production --auto-submit` (run interactively: Apple login). Waiting on: dataset (weighed meals + photos),
 Gemini/OpenAI prices in `shared/models.ts`. `analyze-meal` Edge Function and app
 auth not started.
 
@@ -82,12 +85,17 @@ npm run eval                             # full comparison; see eval/README.md
 
 `/shared` rules: runtime-neutral (Node + Deno). No Node APIs, `fetch` only, keys
 passed as arguments, imports use explicit `.ts` extensions, external deps limited
-to `zod`. The Edge Function needs a `deno.json` import map: `"zod": "npm:zod@3.25"`.
+to `zod`. The Edge Function (`supabase/functions/api`) imports a generated copy,
+`supabase/functions/_shared` (`scripts/sync-shared.mjs`, run by `npm run
+functions:deploy`); its `deno.json` maps `zod` and `@supabase/supabase-js` to npm.
+Provider keys for the function are Supabase secrets (`supabase secrets set`).
+App config: `app/.env` holds only public `EXPO_PUBLIC_*` values and is committed.
 
 Key files: `shared/schema.ts` (zod + JSON Schema for structured output),
 `shared/prompt.ts` (bump `PROMPT_VERSION` on change), `shared/parse.ts`
 (validate/repair), `shared/match.ts` (CZ/EN fuzzy matching + synonyms),
 `shared/nutrition.ts` + `shared/foods.seed.ts` (provisional per-100 g table),
+`shared/meals.ts` (save payload, totals, food search: used by server + function),
 `shared/rescale.ts`, `shared/fat.ts`, `shared/models.ts` (model list, labels,
 prices), `shared/analyze.ts` (photo -> model -> validated, rescaled, DB-mapped
 result; the Edge Function should call this), `shared/providers/*` (Anthropic forced

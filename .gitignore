@@ -10,3 +10,5 @@ eval/dataset/**/*.png
 eval/dataset/**/*.heic
 # raw model responses (re-creatable, can be large)
 eval/results/*/raw/
+# app/.env holds only public EXPO_PUBLIC_* values and must reach EAS builds
+!app/.env

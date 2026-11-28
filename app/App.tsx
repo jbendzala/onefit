@@ -3,7 +3,7 @@ import { BackHandler, StyleSheet } from "react-native";
 import { notify } from "./src/notify";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
-import { analyze, apiBase, getModels } from "./src/api";
+import { analyze, backendLabel, getModels } from "./src/api";
 import { pickPhoto, takePhoto } from "./src/photo";
 import { LabScreen } from "./src/LabScreen";
 import { DetailScreen } from "./src/DetailScreen";
@@ -12,6 +12,7 @@ import { c } from "./src/theme";
 
 export default function App() {
   const [serverOk, setServerOk] = useState<boolean | null>(null);
+  const [serverError, setServerError] = useState("");
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [photo, setPhoto] = useState<Photo | null>(null);
   const [description, setDescription] = useState("");
@@ -24,7 +25,9 @@ export default function App() {
     try {
       setModels(await getModels());
       setServerOk(true);
-    } catch {
+    } catch (e) {
+      console.warn("models:", (e as Error).message);
+      setServerError((e as Error).message);
       setServerOk(false);
     }
   }, []);
@@ -86,7 +89,8 @@ export default function App() {
         ) : (
           <LabScreen
             serverOk={serverOk}
-            apiUrl={apiBase()}
+            serverError={serverError}
+            apiUrl={backendLabel()}
             models={models}
             photo={photo}
             description={description}

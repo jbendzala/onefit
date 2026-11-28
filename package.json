@@ -7,7 +7,8 @@
     "eval": "tsx eval/run.ts",
     "eval:mock": "tsx eval/run.ts --models mock --run-id mock",
     "server": "tsx watch --clear-screen=false server/index.ts",
-    "app": "cd app && npx expo start"
+    "app": "cd app && npx expo start",
+    "functions:deploy": "node scripts/sync-shared.mjs && supabase functions deploy api --use-api --no-verify-jwt"
   },
   "engines": {
     "node": ">=22.13"

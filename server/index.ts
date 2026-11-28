@@ -10,13 +10,12 @@ import { parseEnv } from "node:util";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
-import { z } from "zod";
 import { MODELS } from "../shared/models.ts";
-import { API_KEY_ENV, type AnalyzeResponse, type Provider } from "../shared/providers/index.ts";
+import { API_KEY_ENV } from "../shared/providers/index.ts";
 import { analyzeMeal } from "../shared/analyze.ts";
 import { SEED_FOODS } from "../shared/foods.seed.ts";
-import { foodSimilarity } from "../shared/match.ts";
-import { NUTRIENT_KEYS, zeroNutrients, type Nutrients } from "../shared/nutrition.ts";
+import { AnalyzeBody, SaveMealBody, base64ToBytes, mealRows, searchFoods, type SaveMeal } from "../shared/meals.ts";
+import { mockProvider } from "../shared/providers/mock.ts";
 import { createClient } from "@supabase/supabase-js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -32,98 +31,27 @@ function envVar(name: string): string {
 const keyFor = (provider: string) =>
   provider === "mock" ? "mock" : envVar(API_KEY_ENV[provider as keyof typeof API_KEY_ENV]);
 
-const AnalyzeBody = z.object({
-  model: z.string(),
-  imageBase64: z.string().min(100),
-  description: z.string().max(500).optional(),
-  plateWeightG: z.number().positive().max(5000).optional(),
-});
-
-const Per100g = z.object(Object.fromEntries(NUTRIENT_KEYS.map((k) => [k, z.number().nonnegative().optional()])) as Record<keyof Nutrients, z.ZodOptional<z.ZodNumber>>);
-const full = (p: z.infer<typeof Per100g>): Nutrients => ({ ...zeroNutrients(), ...Object.fromEntries(Object.entries(p).filter(([, v]) => v !== undefined)) });
-
-const SaveMealBody = z.object({
-  modelId: z.string(),
-  modelVersion: z.string().optional(),
-  promptVersion: z.string(),
-  latencyMs: z.number().int().optional(),
-  costUsd: z.number().nullable().optional(),
-  description: z.string().max(500).optional(),
-  plateWeightG: z.number().positive().optional(),
-  aiOutput: z.unknown(),
-  photoBase64: z.string().optional(),
-  items: z.array(z.object({
-    name: z.string(),
-    name_cs: z.string(),
-    cooking_method: z.string().optional(),
-    confidence: z.number().optional(),
-    grams_ai: z.number().nullable(),
-    grams: z.number().nonnegative(),
-    removed: z.boolean(),
-    is_added_fat: z.boolean().optional(),
-    nutrient_source: z.enum(["db", "ai", "user"]),
-    food_id: z.string().nullable().optional(),
-    per100g: Per100g,
-    per100g_ai: Per100g.nullable().optional(),
-  })).max(60),
-});
-
-async function saveMeal(body: z.infer<typeof SaveMealBody>) {
+async function saveMeal(body: SaveMeal) {
   const url = envVar("SUPABASE_URL"), key = envVar("SUPABASE_SECRET_KEY");
   if (!url || !key) throw Object.assign(new Error("Chybí SUPABASE_URL nebo SUPABASE_SECRET_KEY v .env"), { status: 400 });
   const sb = createClient(url, key, { auth: { persistSession: false } });
-
-  // Totals are computed here from what the user kept, not trusted from the client.
-  const totals = zeroNutrients();
-  for (const it of body.items.filter((i) => !i.removed)) {
-    const p = full(it.per100g);
-    for (const k of NUTRIENT_KEYS) totals[k] += (p[k] * it.grams) / 100;
-  }
-  for (const k of NUTRIENT_KEYS) totals[k] = Math.round(totals[k] * 10) / 10;
-
   const id = crypto.randomUUID();
   let photoPath: string | null = null;
   if (body.photoBase64) {
-    photoPath = `lab/${id}.jpg`; // '<user_id>/...' once the app has auth
-    const { error } = await sb.storage.from("meal-photos").upload(photoPath, Buffer.from(body.photoBase64, "base64"), { contentType: "image/jpeg" });
+    photoPath = `lab/${id}.jpg`; // local server has no user; the Edge Function stores under '<user_id>/'
+    const { error } = await sb.storage.from("meal-photos").upload(photoPath, base64ToBytes(body.photoBase64), { contentType: "image/jpeg" });
     if (error) throw new Error(`photo upload: ${error.message}`);
   }
-  const { error: mealErr } = await sb.from("meals").insert({
-    id, photo_path: photoPath, description: body.description ?? null, plate_weight_g: body.plateWeightG ?? null,
-    model_id: body.modelId, model_version: body.modelVersion ?? null, prompt_version: body.promptVersion,
-    latency_ms: body.latencyMs ?? null, cost_usd: body.costUsd ?? null, ai_output: body.aiOutput ?? {}, totals,
-  });
+  const rows = mealRows(id, body, photoPath, null);
+  const { error: mealErr } = await sb.from("meals").insert(rows.meal);
   if (mealErr) throw new Error(`meals insert: ${mealErr.message}`);
-  const { error: itemErr } = await sb.from("meal_items").insert(body.items.map((it, position) => ({
-    meal_id: id, position, name: it.name, name_cs: it.name_cs, cooking_method: it.cooking_method ?? null,
-    confidence: it.confidence ?? null, grams_ai: it.grams_ai, grams: it.grams, removed: it.removed,
-    is_added_fat: it.is_added_fat ?? false, nutrient_source: it.nutrient_source, food_id: it.food_id ?? null,
-    per100g: full(it.per100g), per100g_ai: it.per100g_ai ? full(it.per100g_ai) : null,
-  })));
+  const { error: itemErr } = await sb.from("meal_items").insert(rows.items);
   if (itemErr) {
     await sb.from("meals").delete().eq("id", id); // keep it all-or-nothing
     throw new Error(`meal_items insert: ${itemErr.message}`);
   }
-  return { id, photoPath, totals };
+  return { id, photoPath, totals: rows.meal.totals };
 }
-
-/** Fixed fake answer so the app can be tried without any key. */
-const mockProvider: Provider = async () => {
-  await new Promise((r) => setTimeout(r, 600));
-  const output = {
-    items: [
-      { name: "bread dumplings", name_cs: "houskové knedlíky", grams: 180, cooking_method: "steamed", confidence: 0.9 },
-      { name: "beef sirloin", name_cs: "hovězí svíčková", grams: 120, cooking_method: "braised", confidence: 0.8 },
-      { name: "cream sauce", name_cs: "svíčková omáčka", grams: 200, cooking_method: "simmered", confidence: 0.85 },
-      { name: "cranberries", name_cs: "brusinky", grams: 25, cooking_method: "raw", confidence: 0.7 },
-      { name: "whipped cream", name_cs: "šlehačka", grams: 20, cooking_method: "raw", confidence: 0.6,
-        per100g_estimate: { kcal: 257, protein_g: 3.2, carbs_g: 12.5, fat_g: 22, fiber_g: 0 } },
-    ],
-    added_fat_guess: null,
-    notes: "Mock response: the photo was not analysed.",
-  };
-  return { output, rawText: JSON.stringify(output), usage: { inputTokens: 0, outputTokens: 0 }, modelVersion: "mock" } satisfies AnalyzeResponse;
-};
 
 function send(res: ServerResponse, status: number, body: unknown) {
   res.writeHead(status, {
@@ -158,11 +86,8 @@ createServer(async (req, res) => {
       })));
     }
     if (req.method === "GET" && req.url?.startsWith("/foods")) {
-      const q = new URL(req.url, "http://x").searchParams.get("q")?.trim() ?? "";
-      const list = q
-        ? SEED_FOODS.map((f) => ({ f, s: foodSimilarity({ name: q }, f) })).filter((x) => x.s >= 0.3).sort((a, b) => b.s - a.s).slice(0, 12).map((x) => x.f)
-        : [...SEED_FOODS].sort((a, b) => a.name_cs.localeCompare(b.name_cs, "cs"));
-      return send(res, 200, list.map(({ id, name, name_cs, per100g }) => ({ id, name, name_cs, per100g })));
+      const q = new URL(req.url, "http://x").searchParams.get("q") ?? "";
+      return send(res, 200, searchFoods(SEED_FOODS, q));
     }
     if (req.method === "POST" && req.url === "/meals") {
       const body = SaveMealBody.safeParse(JSON.parse(await readBody(req)));
