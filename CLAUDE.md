@@ -26,14 +26,21 @@ Out of scope for now: auth flows beyond basics, payments, Rohlík integration,
 chat coach, meal plans.
 
 **Status (2026-11-28):** Step 1 harness built and verified end to end with the mock
-model. Waiting on: dataset (weighed meals + photos), API keys in `.env`, verified
-model IDs + prices in `eval/models.ts`. Step 2 (app + `analyze-meal`) not started.
+model. **Model lab** built: Expo app (`/app`) with one button per model + a local
+server (`/server`) that holds the keys, so we can compare models on real photos by
+hand. Waiting on: API keys in `.env`, dataset (weighed meals + photos), verified
+model IDs + prices in `shared/models.ts`. `analyze-meal` Edge Function not started.
 
 ## Commands
 
+Node >= 22.13 (Expo SDK 58 requirement): `nvm install 22`.
+
 ```bash
-npm install
-npm run typecheck
+npm install && (cd app && npm install)
+npm run typecheck                        # shared + eval + server
+(cd app && npx tsc --noEmit)             # app
+npm run server                           # model-lab server on :8787, reads .env per request
+npm run app                              # Expo dev server; open in Expo Go (same Wi-Fi) or press w
 npm run eval:mock -- --dataset <dir>     # offline pipeline check
 npm run eval -- --limit 3 --models gemini-flash,claude-haiku-5.5
 npm run eval                             # full comparison; see eval/README.md
@@ -49,11 +56,16 @@ npm run eval                             # full comparison; see eval/README.md
 - **Model calls only from Edge Functions.** API keys never ship in the app.
 - **Eval harness:** TypeScript on Node (tsx), so the same prompt + schema code
   moves into the Edge Function unchanged.
+- **Model lab (PoC only):** `/server` is a local Node stand-in for the
+  `analyze-meal` Edge Function. Same `shared/analyze.ts`, same response shape, keys
+  from `.env`. The app finds it at `<Expo dev host>:8787`; override with
+  `EXPO_PUBLIC_API_URL` (needed with `expo start --tunnel`). Not for production.
 
 ## Repo layout
 
 ```
-/app                  Expo app (empty)
+/app                  Expo app (SDK 58): model lab screen + result detail with gram sliders
+/server               local model-lab server (POST /analyze, GET /models)
 /supabase/functions   Edge Functions (analyze-meal, ...) (empty)
 /supabase/migrations  SQL (empty)
 /shared               prompt, schema, parsing, matching, nutrient math, provider clients
@@ -70,8 +82,14 @@ Key files: `shared/schema.ts` (zod + JSON Schema for structured output),
 `shared/prompt.ts` (bump `PROMPT_VERSION` on change), `shared/parse.ts`
 (validate/repair), `shared/match.ts` (CZ/EN fuzzy matching + synonyms),
 `shared/nutrition.ts` + `shared/foods.seed.ts` (provisional per-100 g table),
-`shared/rescale.ts`, `shared/fat.ts`, `shared/providers/*` (Anthropic forced tool
-use, Gemini `responseJsonSchema`, OpenAI strict `json_schema`).
+`shared/rescale.ts`, `shared/fat.ts`, `shared/models.ts` (model list, labels,
+prices), `shared/analyze.ts` (photo -> model -> validated, rescaled, DB-mapped
+result; the Edge Function should call this), `shared/providers/*` (Anthropic forced
+tool use, Gemini `responseJsonSchema`, OpenAI strict `json_schema`).
+
+App notes: Expo APIs change per SDK; check versioned docs before using one
+(see `app/AGENTS.md`). On web, `Alert.alert` is a no-op: use `src/notify.ts`.
+The web image manipulator needs both resize dimensions (no `null` side).
 
 ## Key design decisions
 
@@ -144,7 +162,7 @@ eval/dataset/<meal-id>/truth.json
 
 Optional larger benchmark: Nutrition5k (Google; dishes with per-ingredient weights).
 
-**Models to compare** (`eval/models.ts`; verify IDs + fill prices before a paid run):
+**Models to compare** (`shared/models.ts`; verify IDs + fill prices before a paid run):
 small/fast — Gemini Flash-Lite, Gemini Flash, Claude Haiku 5.5, a GPT mini model;
 larger — Claude Sonnet 5.5, Gemini Pro. Reddit data suggests bigger models are not
 better at portions, so don't assume.

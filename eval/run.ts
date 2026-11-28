@@ -14,7 +14,7 @@ import { parseModelOutput } from "../shared/parse.ts";
 import { rescaleToTotal } from "../shared/rescale.ts";
 import { SEED_FOODS } from "../shared/foods.seed.ts";
 import { PROVIDERS, API_KEY_ENV, ProviderError, type AnalyzeResponse } from "../shared/providers/index.ts";
-import { MODELS, type ModelConfig } from "./models.ts";
+import { MODELS, type ModelConfig } from "../shared/models.ts";
 import { loadDataset, type Meal } from "./dataset.ts";
 import { loadImage } from "./images.ts";
 import { scoreMeal, type MealScore } from "./score.ts";
@@ -66,7 +66,7 @@ async function main() {
   // models
   const wanted = args.models?.split(",").map((s) => s.trim());
   let models: ModelConfig[] = wanted
-    ? wanted.map((id) => MODELS.find((m) => m.id === id) ?? (() => { throw new Error(`unknown model ${id}; see eval/models.ts`); })())
+    ? wanted.map((id) => MODELS.find((m) => m.id === id) ?? (() => { throw new Error(`unknown model ${id}; see shared/models.ts`); })())
     : MODELS.filter((m) => m.provider !== "mock");
   const missingKey = models.filter((m) => m.provider !== "mock" && !process.env[API_KEY_ENV[m.provider]]);
   if (missingKey.length) console.warn(`skipping (no API key): ${missingKey.map((m) => `${m.id} [${API_KEY_ENV[m.provider as keyof typeof API_KEY_ENV]}]`).join(", ")}`);

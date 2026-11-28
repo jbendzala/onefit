@@ -11,7 +11,7 @@ npm run eval -- --limit 3 --models gemini-flash,claude-haiku-5.5   # cheap smoke
 npm run eval                    # all models with keys, modes a,b,c, top photo
 ```
 
-Flags: `--models` (ids from `models.ts`), `--modes a,b,c`, `--view top|angle|both`, `--limit N`,
+Flags: `--models` (ids from `shared/models.ts`), `--modes a,b,c`, `--view top|angle|both`, `--limit N`,
 `--run-id X` (resume/re-score: cached raw responses are reused, failures retried), `--fresh`,
 `--concurrency 4`, `--temperature 0`.
 
@@ -21,7 +21,7 @@ Modes: **a** photo only · **b** photo + `description` from truth.json (meals wi
 Output in `results/<run-id>/`: `summary.md`, `summary.csv` (one row per model × mode), `per-meal.csv`,
 `details.jsonl` (every match, missed and extra item: read this to check the fuzzy matcher), `run.json`.
 
-**Before a paid run:** verify model IDs in `models.ts` and fill in prices (left null on purpose).
+**Before a paid run:** verify model IDs in `shared/models.ts` and fill in prices (left null on purpose).
 
 ## Capturing a meal
 
