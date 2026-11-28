@@ -20,7 +20,38 @@ export interface ResultItem {
   cooking_method: string;
   confidence: number;
   food: { id: string; name: string; name_cs: string; per100g: Nutrients } | null;
+  /** Model's per-100 g estimate; used when food (DB match) is null. */
+  per100g_ai: Nutrients | null;
   isAddedFat?: boolean;
+}
+
+export interface FoodOption {
+  id: string;
+  name: string;
+  name_cs: string;
+  per100g: Nutrients;
+}
+
+/** Where an ingredient's nutrient values come from. */
+export type NutrientSource = "db" | "ai" | "user" | "none";
+
+/** An ingredient as edited on the detail screen. */
+export interface EditItem {
+  key: string;
+  /** Index in result.items; null = added by the user. */
+  aiIndex: number | null;
+  name: string;
+  name_cs: string;
+  cooking_method: string;
+  confidence: number | null;
+  grams: number;
+  gramsAi: number | null;
+  isAddedFat: boolean;
+  source: NutrientSource;
+  foodId: string | null;
+  foodLabel: string | null;
+  per100g: Nutrients | null;
+  per100gAi: Nutrients | null;
 }
 
 export interface AnalyzeResult {

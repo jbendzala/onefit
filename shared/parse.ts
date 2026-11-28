@@ -45,6 +45,12 @@ function repair(raw: unknown): unknown {
         grams: num(it.grams ?? it.weight_g ?? it.weight),
         cooking_method: method(it.cooking_method),
         confidence: conf(it.confidence),
+        per100g_estimate: (() => {
+          const e = it.per100g_estimate as Record<string, unknown> | null | undefined;
+          if (!e || typeof e !== "object") return null;
+          const n = (v: unknown) => { const x = num(v); return typeof x === "number" && x >= 0 ? x : 0; };
+          return { kcal: n(e.kcal), protein_g: n(e.protein_g), carbs_g: n(e.carbs_g), fat_g: n(e.fat_g), fiber_g: n(e.fiber_g) };
+        })(),
       })),
     added_fat_guess:
       r.added_fat_guess && typeof r.added_fat_guess === "object"

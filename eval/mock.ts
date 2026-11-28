@@ -17,7 +17,7 @@ export function mockAnalyze(meal: Meal, mode: string): AnalyzeResponse {
     .map((t) => ({
       name: t.name, name_cs: t.name_cs,
       grams: Math.round(t.grams * Math.exp(Math.log(1.2) + 0.3 * gauss())),
-      cooking_method: "unknown", confidence: 0.7,
+      cooking_method: "unknown", confidence: 0.7, per100g_estimate: null,
     }));
   const output = { items, added_fat_guess: null, notes: null };
   return { output, rawText: JSON.stringify(output), usage: { inputTokens: 0, outputTokens: 0 }, modelVersion: "mock" };

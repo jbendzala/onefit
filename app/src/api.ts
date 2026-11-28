@@ -39,3 +39,13 @@ export const analyze = (body: { model: string; imageBase64: string; description?
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   });
+
+export const searchFoods = (q: string) =>
+  request<import("./types").FoodOption[]>(`/foods?q=${encodeURIComponent(q)}`, {}, 5_000);
+
+export const saveMeal = (body: unknown) =>
+  request<{ id: string; photoPath: string | null }>("/meals", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  }, 30_000);

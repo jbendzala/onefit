@@ -28,8 +28,13 @@ chat coach, meal plans.
 **Status (2026-11-28):** Step 1 harness built and verified end to end with the mock
 model. **Model lab** built: Expo app (`/app`) with one button per model + a local
 server (`/server`) that holds the keys, so we can compare models on real photos by
-hand. Waiting on: API keys in `.env`, dataset (weighed meals + photos), verified
-model IDs + prices in `shared/models.ts`. `analyze-meal` Edge Function not started.
+hand. All 6 models work (billing on). Detail screen: per-ingredient editing (DB
+pick or manual per-100 g values), add ingredient, **save to Supabase** (project
+`exertujjxmbdqfhiungo`, EU/Ireland; migration applied: `meals`, `meal_items`,
+private bucket `meal-photos`). Saving goes through the local server with the
+secret key until the app has auth. Waiting on: dataset (weighed meals + photos),
+Gemini/OpenAI prices in `shared/models.ts`. `analyze-meal` Edge Function and app
+auth not started.
 
 ## Commands
 
@@ -57,8 +62,9 @@ npm run eval                             # full comparison; see eval/README.md
 - **Eval harness:** TypeScript on Node (tsx), so the same prompt + schema code
   moves into the Edge Function unchanged.
 - **Model lab (PoC only):** `/server` is a local Node stand-in for the
-  `analyze-meal` Edge Function. Same `shared/analyze.ts`, same response shape, keys
-  from `.env`. The app finds it at `<Expo dev host>:8787`; override with
+  `analyze-meal` Edge Function (`POST /analyze`, `GET /models`, `GET /foods?q=`,
+  `POST /meals`). Same `shared/analyze.ts`, same response shape, keys from `.env`
+  (incl. `SUPABASE_SECRET_KEY`, server-only). The app finds it at `<Expo dev host>:8787`; override with
   `EXPO_PUBLIC_API_URL` (needed with `expo start --tunnel`). Not for production.
 
 ## Repo layout
@@ -93,9 +99,13 @@ The web image manipulator needs both resize dimensions (no `null` side).
 
 ## Key design decisions
 
-1. **The model never outputs nutrients.** It returns ingredients + grams only.
-   Nutrients are computed from a nutrition database × grams. Reasons: consistent
-   numbers, auditable, and sliders recalc instantly on device with no AI call.
+1. **Nutrients come from the food database × grams; the model's own numbers are a
+   labelled fallback.** The model returns ingredients + grams, plus a per-100 g
+   estimate per item. The app uses the DB value when the food matches and the AI
+   estimate only when it doesn't (shown as "Odhad AI"); the user can override either
+   (pick a DB food or type values). Always per 100 g, so sliders recalc on device
+   with no AI call. The eval measures how far AI per-100 g kcal is from the DB.
+   (Changed 2026-11-28: before, unknown foods showed 0 kcal.)
 2. **Sliders are per ingredient in grams**, not per macro. Macros/micros derive
    from grams. User can also add / remove / rename ingredients.
 3. **Identification and portion size are evaluated separately.** Models are good
@@ -122,7 +132,8 @@ The web image manipulator needs both resize dimensions (no `null` side).
       "name_cs": "vařené brambory",
       "grams": 180,
       "cooking_method": "boiled",
-      "confidence": 0.85
+      "confidence": 0.85,
+      "per100g_estimate": { "kcal": 86, "protein_g": 1.7, "carbs_g": 20, "fat_g": 0.1, "fiber_g": 1.8 }
     }
   ],
   "added_fat_guess": { "type": "butter", "grams": 5, "confidence": 0.4 },
@@ -193,6 +204,10 @@ temperature (GPT reasoning models) omit it. Images resized to 1024px long edge, 
    `shared/nutrition.ts`.
 4. Save meal → Postgres (`meals`, `meal_items`), store the original AI output and
    the user's corrected grams separately (corrections are future training/eval data).
+   Done for the lab: `meals.ai_output` keeps the model output; each `meal_items` row
+   has `grams_ai` vs `grams`, `removed` (AI items the user deleted), `nutrient_source`
+   (db/ai/user), `per100g` used and `per100g_ai`. `user_id` is null until auth;
+   RLS policies already require `user_id = auth.uid()` for app clients.
 
 ## Nutrition data
 
@@ -205,7 +220,11 @@ temperature (GPT reasoning models) omit it. Images resized to 1024px long edge, 
   keep a curated table of common Czech dishes (svíčková, guláš, řízek,
   tvarohový šáteček…) with per-100 g values.
 - **Now:** `shared/foods.seed.ts` is a provisional ~45-entry table of approximate
-  values (macros, fiber, sugar, salt; no micros). Eval-only. Never show it to users.
+  values (macros, fiber, sugar, salt; no micros). Lab/eval only, not for real users.
+- User-confirmed values in `meal_items` (`nutrient_source = 'user'`) are a source
+  for growing our own Czech table.
+- Known matcher weakness: dish names containing another food's name (e.g. "hovězí
+  svíčková na smetaně" matched the sauce, not the beef). Fix with aliases as seen.
 
 ## Conventions
 

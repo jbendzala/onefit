@@ -32,18 +32,29 @@ export function scale(per100g: Nutrients, grams: number): Nutrients {
 
 export interface TotalsResult {
   totals: Nutrients;
-  /** Items with no DB match (contribute 0). */
+  /** Items with no DB match (counted via fallback if they have one, else 0). */
   unmapped: string[];
 }
 
-/** Grams × per-100 g values. Pure and fast, so the app can call it on every slider move. */
-export function computeTotals(items: ReadonlyArray<Named & { grams: number }>, db: readonly FoodEntry[]): TotalsResult {
+/** Fills nutrients the estimate doesn't carry (sugar, salt) with 0. */
+export const fromPartial = (p: Partial<Nutrients>): Nutrients => ({ ...zeroNutrients(), ...p });
+
+/**
+ * Grams × per-100 g values. DB match first, then the item's own fallback (the model's estimate).
+ * Pure and fast, so the app can call it on every slider move.
+ */
+export function computeTotals(
+  items: ReadonlyArray<Named & { grams: number; fallback?: Partial<Nutrients> | null }>,
+  db: readonly FoodEntry[],
+): TotalsResult {
   const totals = zeroNutrients();
   const unmapped: string[] = [];
   for (const it of items) {
     const hit = findFood(it, db);
-    if (!hit) { unmapped.push(it.name); continue; }
-    const n = scale(hit.food.per100g, it.grams);
+    const per100 = hit ? hit.food.per100g : it.fallback ? fromPartial(it.fallback) : null;
+    if (!hit) unmapped.push(it.name);
+    if (!per100) continue;
+    const n = scale(per100, it.grams);
     for (const k of NUTRIENT_KEYS) totals[k] += n[k];
   }
   return { totals, unmapped };

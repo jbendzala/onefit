@@ -74,7 +74,15 @@ export default function App() {
       <SafeAreaView style={s.root} edges={["top", "left", "right"]}>
         <StatusBar style="dark" />
         {open && openRun?.status === "done" ? (
-          <DetailScreen key={open.id + openRun.result.latencyMs} model={open} result={openRun.result} photo={photo} onBack={() => setOpenId(null)} />
+          <DetailScreen
+            key={open.id + openRun.result.latencyMs}
+            model={open}
+            result={openRun.result}
+            photo={photo}
+            description={description}
+            plateWeightG={Number(plateWeight) > 0 ? Number(plateWeight) : undefined}
+            onBack={() => setOpenId(null)}
+          />
         ) : (
           <LabScreen
             serverOk={serverOk}

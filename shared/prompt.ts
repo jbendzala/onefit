@@ -1,5 +1,5 @@
 /** Bump when the prompt changes; it is recorded with every eval run. */
-export const PROMPT_VERSION = "v1";
+export const PROMPT_VERSION = "v2";
 
 export const SYSTEM_PROMPT = `You analyse photos of meals for a nutrition-logging app used mainly in the Czech Republic.
 
@@ -12,7 +12,7 @@ Rules:
 - Do not inflate portions. If unsure, give your single best estimate and lower the confidence.
 - cooking_method: pick the closest value from the allowed list; use "unknown" if you cannot tell.
 - Fat used in cooking (oil, butter, lard) is usually invisible. If the cooking method implies it (fried, sautéed, roasted, deep-fried), put your best guess in added_fat_guess; otherwise set it to null. Do not also list it as an item unless it is visibly separate (e.g. a pat of butter).
-- Never output calories or nutrients. Only ingredients and grams.
+- For each item also give per100g_estimate: typical kcal and macros per 100 g of that food as prepared (typical Czech recipe where relevant). This is per 100 g, never for the portion; the app multiplies by grams itself and prefers its own database when it knows the food.
 - If the image does not show food, return an empty items list and explain in notes.`;
 
 export interface UserPromptOptions {

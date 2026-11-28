@@ -1,9 +1,9 @@
 import type { MealAnalysis } from "../shared/schema.ts";
 import { matchItems } from "../shared/match.ts";
-import { computeTotals, type FoodEntry } from "../shared/nutrition.ts";
+import { computeTotals, findFood, type FoodEntry, type Nutrients } from "../shared/nutrition.ts";
 import type { Meal } from "./dataset.ts";
 
-export interface ScoredItem { name: string; name_cs: string; grams: number }
+export interface ScoredItem { name: string; name_cs: string; grams: number; fallback?: Partial<Nutrients> | null }
 
 export interface MealScore {
   nPred: number;
@@ -24,11 +24,13 @@ export interface MealScore {
   kcalErr: number | null;
   unmappedTruth: string[];
   unmappedPred: string[];
+  /** |AI kcal/100g - DB kcal/100g| / DB, for predicted items the DB knows. */
+  aiPer100Apes: number[];
 }
 
 /** Model items plus the added-fat guess as its own line (truth lists oil as an item when weighed). */
 export function predictedItems(a: MealAnalysis): ScoredItem[] {
-  const items: ScoredItem[] = a.items.map((i) => ({ name: i.name, name_cs: i.name_cs, grams: i.grams }));
+  const items: ScoredItem[] = a.items.map((i) => ({ name: i.name, name_cs: i.name_cs, grams: i.grams, fallback: i.per100g_estimate ?? null }));
   const f = a.added_fat_guess;
   if (f && f.grams > 0) items.push({ name: f.type, name_cs: f.type, grams: f.grams });
   return items;
@@ -46,6 +48,11 @@ export function scoreMeal(a: MealAnalysis, meal: Meal, db: readonly FoodEntry[])
   const predTotalG = pred.reduce((s, i) => s + i.grams, 0);
   const truthTotalG = meal.plateTotal;
   const pk = computeTotals(pred, db), tk = computeTotals(truth, db);
+  const aiPer100Apes = a.items.flatMap((i) => {
+    const hit = findFood(i, db);
+    return hit && i.per100g_estimate && hit.food.per100g.kcal > 0
+      ? [Math.abs(i.per100g_estimate.kcal - hit.food.per100g.kcal) / hit.food.per100g.kcal] : [];
+  });
   return {
     nPred: pred.length, nTruth: truth.length, nMatched: m.length,
     itemApes: matches.filter((x) => x.truthG > 0).map((x) => Math.abs(x.predG - x.truthG) / x.truthG),
@@ -56,6 +63,6 @@ export function scoreMeal(a: MealAnalysis, meal: Meal, db: readonly FoodEntry[])
     totalErr: (predTotalG - truthTotalG) / truthTotalG,
     predKcal: pk.totals.kcal, truthKcal: tk.totals.kcal,
     kcalErr: tk.unmapped.length || tk.totals.kcal <= 0 ? null : (pk.totals.kcal - tk.totals.kcal) / tk.totals.kcal,
-    unmappedTruth: tk.unmapped, unmappedPred: pk.unmapped,
+    unmappedTruth: tk.unmapped, unmappedPred: pk.unmapped, aiPer100Apes,
   };
 }

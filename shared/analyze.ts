@@ -7,7 +7,8 @@ import { SYSTEM_PROMPT, PROMPT_VERSION, buildUserText } from "./prompt.ts";
 import { parseModelOutput } from "./parse.ts";
 import { rescaleToTotal } from "./rescale.ts";
 import { suggestCookingFat } from "./fat.ts";
-import { findFood, type FoodEntry, type Nutrients } from "./nutrition.ts";
+import { findFood, fromPartial, type FoodEntry, type Nutrients } from "./nutrition.ts";
+import type { Per100gEstimate } from "./schema.ts";
 import { PROVIDERS, ProviderError, type AnalyzeResponse, type ImageInput } from "./providers/index.ts";
 import type { ModelConfig } from "./models.ts";
 
@@ -28,8 +29,10 @@ export interface ResultItem {
   grams: number;
   cooking_method: string;
   confidence: number;
-  /** Matched DB entry; null = unknown food (user must pick or enter values). */
+  /** Matched DB entry; null = not in DB (use per100g_ai, or the user enters values). */
   food: { id: string; name: string; name_cs: string; per100g: Nutrients } | null;
+  /** Model's per-100 g estimate (fallback when food is null). */
+  per100g_ai: Nutrients | null;
   isAddedFat?: boolean;
 }
 
@@ -92,11 +95,13 @@ export async function analyzeMeal(input: AnalyzeMealInput, call = PROVIDERS[inpu
 
   const plate = input.plateWeightG && input.plateWeightG > 0 ? input.plateWeightG : undefined;
   const a = plate ? rescaleToTotal(parsed.data, plate) : parsed.data;
-  const toItem = (it: { name: string; name_cs: string; grams: number; cooking_method: string; confidence: number }, isAddedFat = false): ResultItem => {
+  type ItemIn = { name: string; name_cs: string; grams: number; cooking_method: string; confidence: number; per100g_estimate?: Per100gEstimate | null };
+  const toItem = ({ per100g_estimate, ...it }: ItemIn, isAddedFat = false): ResultItem => {
     const hit = findFood(it, input.db);
     return {
       ...it,
       food: hit ? { id: hit.food.id, name: hit.food.name, name_cs: hit.food.name_cs, per100g: hit.food.per100g } : null,
+      per100g_ai: per100g_estimate ? fromPartial(per100g_estimate) : null,
       ...(isAddedFat ? { isAddedFat } : {}),
     };
   };

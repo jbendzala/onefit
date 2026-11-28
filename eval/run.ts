@@ -161,6 +161,7 @@ async function main() {
       item_grams_mape: fixed(mean(itemApes), 3), item_grams_median_ape: fixed(quantile(itemApes, 0.5), 3),
       total_grams_mape: fixed(mean(totals.map(Math.abs)), 3), total_grams_bias: fixed(mean(totals), 3),
       kcal_mape: fixed(mean(kcals.map(Math.abs)), 3), kcal_bias: fixed(mean(kcals), 3), kcal_n: kcals.length,
+      ai_kcal100_mape: fixed(mean(scores.flatMap((s) => s.aiPer100Apes)), 3),
       latency_p50_ms: Math.round(quantile(latencies, 0.5)) || "", latency_p95_ms: Math.round(quantile(latencies, 0.95)) || "",
       usd_per_photo: costs.length === n && n ? fixed(mean(costs), 5) : "",
     });
@@ -219,17 +220,17 @@ function costUsd(m: ModelConfig, r?: AnalyzeResponse): number | null {
 }
 
 function markdown(runId: string, rows: Array<Record<string, unknown>>, nMeals: number, view: string): string {
-  const head = ["model", "mode", "fail", "prec", "recall", "item g MAPE", "total g MAPE", "total g bias", "kcal MAPE", "p50 ms", "p95 ms", "$/photo"];
+  const head = ["model", "mode", "fail", "prec", "recall", "item g MAPE", "total g MAPE", "total g bias", "kcal MAPE", "AI kcal/100g err", "p50 ms", "p95 ms", "$/photo"];
   const p = (v: unknown) => pct(v === "" ? NaN : Number(v));
   const lines = rows.map((r) => [
     r.model, r.mode, p(r.failure_rate), p(r.precision), p(r.recall), p(r.item_grams_mape), p(r.total_grams_mape),
-    p(r.total_grams_bias), `${p(r.kcal_mape)} (n=${r.kcal_n})`, r.latency_p50_ms, r.latency_p95_ms, r.usd_per_photo || "–",
+    p(r.total_grams_bias), `${p(r.kcal_mape)} (n=${r.kcal_n})`, p(r.ai_kcal100_mape), r.latency_p50_ms, r.latency_p95_ms, r.usd_per_photo || "–",
   ].join(" | "));
   return [
     `# Eval ${runId}`, "",
     `Meals: ${nMeals} · view: ${view} · prompt ${PROMPT_VERSION} · food DB: provisional seed (kcal is relative, not absolute)`, "",
     `| ${head.join(" | ")} |`, `|${head.map(() => "---").join("|")}|`, ...lines.map((l) => `| ${l} |`), "",
-    "bias > 0 = overestimates. Mode c rescales mode-a output to the weighed plate total, so its total-g error is ~0 by construction; look at item-g MAPE.",
+    "AI kcal/100g err = model's own per-100 g kcal vs our table, where the table knows the food (how trustworthy the fallback is). bias > 0 = overestimates. Mode c rescales mode-a output to the weighed plate total, so its total-g error is ~0 by construction; look at item-g MAPE.",
   ].join("\n") + "\n";
 }
 

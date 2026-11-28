@@ -1,6 +1,6 @@
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import type { ModelInfo, Photo, RunState } from "./types";
-import { totals, totalGrams } from "./nutrition";
+import { resultTotals as totals, totalGrams } from "./nutrition";
 import { c, radius } from "./theme";
 import { notify } from "./notify";
 
