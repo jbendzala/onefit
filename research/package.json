@@ -1,0 +1,9 @@
+{
+  "name": "onefit-research",
+  "private": true,
+  "type": "module",
+  "description": "Market research scrapers. Output: research/data/*.jsonl (gitignored).",
+  "dependencies": {
+    "google-play-scraper": "^10.1.4"
+  }
+}

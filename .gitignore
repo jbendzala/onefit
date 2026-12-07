@@ -12,3 +12,7 @@ eval/dataset/**/*.heic
 eval/results/*/raw/
 # app/.env holds only public EXPO_PUBLIC_* values and must reach EAS builds
 !app/.env
+
+# market research raw data (large, contains user-generated text)
+research/data/
+research/node_modules/
